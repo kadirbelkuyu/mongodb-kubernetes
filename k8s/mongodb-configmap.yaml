@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongodb-init
+  namespace: database
+  labels:
+    app.kubernetes.io/name: mongodb
+    app.kubernetes.io/component: database
+data:
+  init-replica.js: |
+    const replicaSet = process.env.MONGODB_REPLICA_SET || "rs0";
+    const nodeDns = process.env.MONGODB_NODE_DNS || "mongodb-0.mongodb-headless.database.svc.cluster.local:27017";
+    try {
+      const status = rs.status();
+      const member = status.members && status.members[0];
+      if (member && member.host !== nodeDns) {
+        const cfg = rs.conf();
+        cfg.members[0].host = nodeDns;
+        rs.reconfig(cfg, { force: true });
+      }
+    } catch (error) {
+      if (error.code === 94) {
+        rs.initiate({
+          _id: replicaSet,
+          members: [
+            {
+              _id: 0,
+              host: nodeDns
+            }
+          ]
+        });
+      } else {
+        throw error;
+      }
+    }
+
